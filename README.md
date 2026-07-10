@@ -13,7 +13,7 @@ agent logs so anyone can verify them.
 
 ## The task
 
-A single self-contained brief (`01_ios_ai_benchmark_one_shot.md`): inspect the
+A single self-contained brief (`prompt.md`): inspect the
 environment and any repo conventions, make reasonable decisions, implement a
 complete iOS app, build it, run the tests, fix failures, and leave the folder in
 a finished state — in one autonomous run. No planning-only stops, no preference
@@ -70,7 +70,7 @@ the two audits reach the same verdict.
 
 | path                             | what it is                                       |
 |----------------------------------|--------------------------------------------------|
-| `01_ios_ai_benchmark_one_shot.md`| the exact brief given to both models             |
+| `prompt.md`                      | the exact brief given to both models             |
 | `iosdev-test-claude/`            | Fable 5's run (Claude Code) — the *Aperto* app   |
 | `iosdev-test-codex/`             | GPT-5.6-sol's run (Codex) — the *Patera* app     |
 | `benchmark-report.md`            | token-spend results, methodology, caveats        |
@@ -97,9 +97,9 @@ derived per tool.
 
 ## Scope
 
-The token numbers measure **token spend** only. The code comparison above is a
-static read of both codebases — architecture, tests, documentation — not a
-runtime or UX evaluation; neither app was benchmarked for performance or
-reviewed for every bug. And on a Claude or Codex subscription these are
+The token numbers measure **token spend** only. The code comparison above is
+mainly a static read of both codebases — architecture, tests, documentation —
+plus a runtime check of image delivery; neither app was benchmarked for
+performance or reviewed for every bug. And on a Claude or Codex subscription these are
 consumption figures, not a bill — tokens map to money only at pay-as-you-go API
 rates.
