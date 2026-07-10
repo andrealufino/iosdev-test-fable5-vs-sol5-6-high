@@ -1,82 +1,105 @@
-# agent-token-spend
+# Fable 5 vs GPT-5.6-sol — one-shot iOS build
 
-Reproducible token-spend extractor for coding-agent sessions (Claude Code and
-Codex CLI). It reads your **local** session logs and produces publishable
-token-usage numbers — nothing else.
+A head-to-head benchmark: the **same** one-shot iOS app specification, handed
+once to two frontier models through their agent CLIs, each left to build the
+whole thing autonomously — no follow-up questions, no human in the loop.
 
-The point: benchmark numbers you can share are only credible if anyone can
-regenerate them from their own logs. This tool extracts *just* the usage
-figures so the output is safe to commit to a public repo.
+- **Claude Fable 5** via **Claude Code** → built the *Aperto* app
+- **GPT-5.6-sol** (high reasoning) via **Codex CLI** → built the *Patera* app
 
-## What it does NOT include
+This repo holds both finished projects, the exact prompt they were given, a
+token-spend comparison, and a script that regenerates the numbers from local
+agent logs so anyone can verify them.
 
-By design the output contains **no** prompts, **no** file contents, **no**
-system/base instructions, **no** git branches, **no** rate-limit data and
-**no** absolute paths. Folder names are reduced to their basename and session
-ids are SHA-256 hashed (use `--raw-ids` to keep them). Everything the agent
-read, wrote or was told stays on your machine.
+## The task
 
-## Usage
+A single self-contained brief (`01_ios_ai_benchmark_one_shot.md`): inspect the
+environment and any repo conventions, make reasonable decisions, implement a
+complete iOS app, build it, run the tests, fix failures, and leave the folder in
+a finished state — in one autonomous run. No planning-only stops, no preference
+questions. Same brief, same starting conditions, one run each.
+
+## Result: token spend
+
+Each model built a complete app. What differs sharply is how many tokens it took
+to get there. Comparing on the fair cross-tool measure — fresh input plus output
+(cached-input re-reads excluded, since the two agents account for them
+differently):
+
+| measure                   | Fable 5 (Claude Code) | GPT-5.6-sol (Codex) | ratio |
+|---------------------------|----------------------:|--------------------:|------:|
+| turns                     |                   239 |                  71 | 3.4x  |
+| output tokens             |               779,320 |              48,560 | 16x   |
+| fresh input + output      |             2,259,261 |             459,355 | 4.9x  |
+
+Fable 5 spent roughly **5x** the tokens for the same task, most of it on the
+output side (**16x** more), across 3–4x more turns — a far more verbose,
+iterative working style. This is a cost-of-work comparison, **not** a verdict on
+which app is better — for that, see the code comparison below.
+
+Full breakdown, methodology, and caveats: **[`benchmark-report.md`](benchmark-report.md)**.
+
+## Result: the code
+
+Reading both codebases side by side, the headline is **convergence**: the two
+models independently landed on nearly the same design — SwiftUI, `@Observable`
+stores injected through the environment, a protocol seam over the same museum
+API, JSON-file persistence, Swift Testing, even the same documentation shape.
+The 5x token spend did not buy a different architecture.
+
+It bought **completeness and verification within that architecture** — and
+that decides the comparison. Aperto (Fable 5) discovered during its run that
+the museum's image CDN rejects requests without a `Referer` header (verified:
+HTTP 403 without it, 200 with) and shipped a custom loader to handle it;
+Patera (GPT-5.6-sol) uses `AsyncImage`, which cannot set headers — running the
+app confirms every artwork stays stuck on a blurred placeholder, a defect on
+the app's primary path. Aperto also backs
+its behavior with 38 deterministic tests to Patera's 6, and degrades
+record-by-record instead of page-by-page on malformed API data. Patera's
+design is leaner and stylistically cleaner in spots (DTO normalization,
+generic persistence), but as a delivered one-shot artifact it is incomplete
+where it matters most.
+
+Full comparison — per-area analysis, where Patera wins, and the reasoning
+behind the verdict: **[`claude-architectural-comparison.md`](claude-architectural-comparison.md)**.
+An independent comparison of the same two codebases written by Codex is in
+**[`codex-architectural-comparison.md`](codex-architectural-comparison.md)** —
+the two audits reach the same verdict.
+
+## What's in this repo
+
+| path                             | what it is                                       |
+|----------------------------------|--------------------------------------------------|
+| `01_ios_ai_benchmark_one_shot.md`| the exact brief given to both models             |
+| `iosdev-test-claude/`            | Fable 5's run (Claude Code) — the *Aperto* app   |
+| `iosdev-test-codex/`             | GPT-5.6-sol's run (Codex) — the *Patera* app     |
+| `benchmark-report.md`            | token-spend results, methodology, caveats        |
+| `claude-architectural-comparison.md` | code comparison and verdict, written by Fable 5 |
+| `codex-architectural-comparison.md`  | code comparison and verdict, written by GPT-5.6-sol |
+| `extract_tokens.py`              | regenerates the numbers from local agent logs    |
+
+Each app folder has its own `README.md` and `docs/` describing the architecture
+each model chose.
+
+## Reproducing the numbers
+
+`extract_tokens.py` reads your **local** Claude Code and Codex session logs and
+emits only token-usage figures — no prompts, no code, no paths — so its output
+is safe to share. Stdlib only, no install, no network:
 
 ```sh
-python3 extract_tokens.py <folder> [<folder> ...] [--out DIR] [--raw-ids] [--quiet]
+python3 extract_tokens.py iosdev-test-claude iosdev-test-codex --out .
 ```
 
-`<folder>` is a project working directory in which you ran the agent. The
-script finds every Claude Code and Codex session whose working directory
-matches, then writes `token_usage.csv` and `token_usage.json` to `--out`
-(default: current directory). Stdlib only — no install, no network, Python 3.9+.
+It matches sessions by working directory and writes `token_usage.csv` /
+`token_usage.json`. See the report for how the fresh/cached/output split is
+derived per tool.
 
-## The accounting model (read this before comparing tools)
+## Scope
 
-The two agents count input tokens differently, so a naive "total" is **not**
-comparable. This tool normalises everything into three fields:
-
-| field          | meaning                                             |
-|----------------|-----------------------------------------------------|
-| `input_fresh`  | new input tokens the model saw for the first time   |
-| `input_cached` | input tokens served from prompt cache (billed less) |
-| `output`       | all output tokens (includes reasoning/thinking)     |
-| `total`        | `input_fresh + input_cached + output`               |
-
-Derivation per tool:
-
-- **Claude Code** (`message.usage`): `input_fresh = input_tokens +
-  cache_creation_input_tokens`, `input_cached = cache_read_input_tokens`,
-  `output = output_tokens`.
-- **Codex** (last `total_token_usage`): `input_fresh = input_tokens -
-  cached_input_tokens`, `input_cached = cached_input_tokens`, `output =
-  output_tokens`.
-
-`input_cached` is billed at a fraction of the fresh rate and balloons with the
-number of turns (every turn re-reads the growing context from cache). A long,
-iterative session shows a huge `input_cached` without doing proportionally more
-work. **Compare tools on `input_fresh + output`, not on `total`.**
-
-## How sessions are discovered
-
-Matching is by working directory, read from the logs themselves (not by
-guessing encoded paths):
-
-- Claude Code: `~/.claude/projects/*/*.jsonl`, matched on the `cwd` field.
-- Codex: `~/.codex/sessions/**/rollout-*.jsonl` and `~/.codex/archived_sessions`,
-  matched on `session_meta.payload.cwd`.
-
-One session = one `.jsonl` file. Short exploratory sessions in the same folder
-show up as their own rows, so you can spot and exclude noise before comparing.
-
-## Limitations
-
-- **Tokens are not money on a subscription.** On Claude Pro/Max or Codex
-  Plus/Pro these figures are consumption, not billing. Multiply by API list
-  prices only for a "what would this have cost pay-as-you-go" estimate.
-- **Claude Code keeps local logs ~30 days** by default (`cleanupPeriodDays`).
-  Raise it *before* you need old sessions; purged logs are gone.
-- **Codex usage is self-reported.** We take the last cumulative
-  `total_token_usage`; it matches the per-turn deltas summed, but it is the
-  client's own count, not an OpenAI billing record.
-
-## Reproduce
-
-Clone, run against your own project folders, diff the CSV. No credentials, no
-network calls, no data leaves your machine.
+The token numbers measure **token spend** only. The code comparison above is a
+static read of both codebases — architecture, tests, documentation — not a
+runtime or UX evaluation; neither app was benchmarked for performance or
+reviewed for every bug. And on a Claude or Codex subscription these are
+consumption figures, not a bill — tokens map to money only at pay-as-you-go API
+rates.
