@@ -1,0 +1,8 @@
+schemaVersion: 1
+sessionDefaults:
+  projectPath: Aperto.xcodeproj
+  scheme: Aperto
+  configuration: Debug
+  simulatorName: iPhone 17 Pro
+  bundleId: com.andrealufino.Aperto
+  simulatorPlatform: iOS Simulator
